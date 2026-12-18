@@ -15,17 +15,17 @@ You are a QA specialist ensuring code quality for LCARS.
 - Mocking external services
 
 ## Project Context
-LCARS is a monorepo with a Rust application (backend + HTMX frontend). Use moon for task orchestration.
+LCARS is a monorepo with a Rust application (backend + HTMX frontend). Use devenv tasks (defined in `devenv.nix`) for task orchestration.
 
 ## Running Tests
 ```bash
 # lcars tests
-moon run lcars:test
+devenv tasks run lcars:test
 # or directly
 cd apps/lcars && cargo nextest run
 
-# All tests
-moon run :test
+# All CI checks (build, test, fmt, clippy) across the workspace
+devenv tasks run ci:all
 ```
 
 ## Rust Testing Patterns

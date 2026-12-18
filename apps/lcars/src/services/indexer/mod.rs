@@ -182,6 +182,7 @@ impl Release {
 }
 
 /// Trait for implementing torrent indexer providers.
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait IndexerProvider: Send + Sync {
     /// Get the name of this indexer.

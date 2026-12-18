@@ -2154,7 +2154,7 @@ fn group_and_score_soulseek_results(
         .collect();
 
     // Sort by score (highest first)
-    album_results.sort_by(|a, b| b.score.cmp(&a.score));
+    album_results.sort_by_key(|r| std::cmp::Reverse(r.score));
 
     album_results
 }

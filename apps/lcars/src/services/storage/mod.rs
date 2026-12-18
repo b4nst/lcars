@@ -25,6 +25,7 @@ use crate::error::{AppError, Result};
 ///
 /// Implementations handle file operations for different storage types
 /// (local filesystem, SMB shares, etc.).
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait Mount: Send + Sync {
     /// Returns the unique name identifier for this mount.
@@ -435,7 +436,7 @@ pub async fn find_media_files(path: &Path, media_type: MediaType) -> Result<Vec<
                     .unwrap_or(0);
                 files_with_size.push((file, size));
             }
-            files_with_size.sort_by(|a, b| b.1.cmp(&a.1));
+            files_with_size.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
             Ok(files_with_size.into_iter().map(|(f, _)| f).collect())
         }
         MediaType::Album | MediaType::Track => {

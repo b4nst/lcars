@@ -64,8 +64,7 @@ LCARS combines the core functionality of Radarr/Sonarr into a single, efficient 
 
 | Tool | Purpose |
 |------|---------|
-| Moon | Monorepo task orchestration |
-| Nix | Development environment |
+| devenv | Development environment and task orchestration |
 | GitHub Actions | CI/CD, release builds |
 | Cross | Cross-compilation for ARM |
 
@@ -86,14 +85,10 @@ lcars/
 │   └── workflows/
 │       ├── ci.yml
 │       └── release.yml
-├── .moon/
-│   ├── workspace.yml
-│   └── toolchain.yml
 ├── apps/
 │   ├── backend/                    # Rust backend binary
 │   │   ├── Cargo.toml
 │   │   ├── build.rs
-│   │   ├── moon.yml
 │   │   └── src/
 │   │       ├── main.rs
 │   │       ├── config.rs
@@ -135,7 +130,6 @@ lcars/
 │   │           └── scheduler.rs
 │   └── web/                      # Next.js frontend
 │       ├── package.json
-│       ├── moon.yml
 │       ├── next.config.js
 │       ├── tailwind.config.js
 │       ├── tsconfig.json
@@ -174,8 +168,9 @@ lcars/
 │           └── stores/
 │               ├── auth.ts
 │               └── downloads.ts
-├── flake.nix
-├── flake.lock
+├── devenv.nix
+├── devenv.yaml
+├── devenv.lock
 ├── .gitignore
 ├── README.md
 └── config.example.toml
@@ -1370,125 +1365,54 @@ body {
 
 ## Build Configuration
 
-### Nix Development Environment
+### devenv Development Environment
 
 ```nix
-# flake.nix
+# devenv.nix
+{ pkgs, ... }:
 {
-  description = "LCARS - Media Collection Manager";
-
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    rust-overlay.url = "github:oxalica/rust-overlay";
-    flake-utils.url = "github:numtide/flake-utils";
+  languages.rust = {
+    enable = true;
+    channel = "stable";
+    targets = [ "aarch64-unknown-linux-musl" "x86_64-unknown-linux-musl" ];
+  };
+  languages.javascript = {
+    enable = true;
+    pnpm.enable = true;
   };
 
-  outputs = { self, nixpkgs, rust-overlay, flake-utils }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs { inherit system overlays; };
-        rustToolchain = pkgs.rust-bin.stable.latest.default.override {
-          extensions = [ "rust-src" "rust-analyzer" ];
-          targets = [ "aarch64-unknown-linux-musl" "x86_64-unknown-linux-musl" ];
-        };
-      in {
-        devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs; [
-            rustToolchain
-            cargo-watch cargo-audit cargo-nextest
-            nodejs_20 nodePackages.pnpm
-            moon cross musl
-            ffmpeg sqlite
-            just watchexec
-          ];
-          shellHook = ''
-            export RUST_BACKTRACE=1
-            export DATABASE_URL="sqlite:./data/lcars.db"
-            echo "LCARS dev environment - run 'moon run :dev'"
-          '';
-        };
-      }
-    );
+  packages = with pkgs; [
+    cargo-watch cargo-audit cargo-nextest
+    cross musl
+    ffmpeg sqlite
+    watchexec
+  ];
+
+  env = {
+    RUST_BACKTRACE = "1";
+    DATABASE_URL = "sqlite:./data/lcars.db";
+  };
+
+  processes = {
+    lcars = { exec = "cargo watch -x run"; cwd = "./apps/lcars"; };
+    web = { exec = "pnpm dev"; cwd = "./apps/web"; };
+  };
+
+  tasks = {
+    "lcars:build".exec = "cargo build --release -p lcars";
+    "lcars:build-embedded" = {
+      exec = "cargo build --release -p lcars --features embed-frontend";
+      after = [ "web:build" ];
+    };
+    "lcars:test".exec = "cargo nextest run";
+    "lcars:lint".exec = "cargo clippy -- -D warnings";
+    "lcars:format".exec = "cargo fmt --check";
+
+    "web:build" = { exec = "pnpm build"; cwd = "./apps/web"; };
+    "web:lint" = { exec = "pnpm lint"; cwd = "./apps/web"; };
+    "web:typecheck" = { exec = "pnpm tsc --noEmit"; cwd = "./apps/web"; };
+  };
 }
-```
-
-### Moon Workspace
-
-```yaml
-# .moon/workspace.yml
-$schema: 'https://moonrepo.dev/schemas/workspace.json'
-projects:
-  - 'apps/*'
-vcs:
-  manager: git
-  defaultBranch: main
-```
-
-```yaml
-# .moon/toolchain.yml
-$schema: 'https://moonrepo.dev/schemas/toolchain.json'
-node:
-  version: '20.10.0'
-  packageManager: pnpm
-rust:
-  version: '1.75.0'
-```
-
-### Backend Moon Tasks
-
-```yaml
-# apps/lcars/moon.yml
-language: rust
-type: application
-
-tasks:
-  build:
-    command: cargo build --release
-    inputs: ['src/**/*', 'Cargo.toml']
-    outputs: ['target/release/lcars']
-
-  build-embedded:
-    command: cargo build --release --features embed-frontend
-    deps: ['~:build', 'web:build']
-    inputs: ['src/**/*', 'Cargo.toml', '../web/out/**/*']
-
-  dev:
-    command: cargo watch -x run
-    local: true
-
-  test:
-    command: cargo nextest run
-
-  lint:
-    command: cargo clippy -- -D warnings
-
-  format:
-    command: cargo fmt --check
-```
-
-### Frontend Moon Tasks
-
-```yaml
-# apps/web/moon.yml
-language: javascript
-type: application
-
-tasks:
-  build:
-    command: pnpm build
-    inputs: ['app/**/*', 'components/**/*', 'lib/**/*', 'package.json', '*.config.js']
-    outputs: ['out']
-
-  dev:
-    command: pnpm dev
-    local: true
-
-  lint:
-    command: pnpm lint
-
-  typecheck:
-    command: pnpm tsc --noEmit
 ```
 
 ### Next.js Config
@@ -1542,9 +1466,9 @@ jobs:
       - uses: pnpm/action-setup@v2
         with:
           version: 8
-      - run: npm install -g @moonrepo/cli
-      - run: moon run lcars:format lcars:lint
-      - run: moon run web:lint web:typecheck
+      - uses: cachix/install-nix-action@v31
+      - run: nix profile install nixpkgs#devenv
+      - run: devenv tasks run lcars:format lcars:lint web:lint web:typecheck
 
   test:
     runs-on: ubuntu-latest
@@ -1565,10 +1489,9 @@ jobs:
       - uses: pnpm/action-setup@v2
         with:
           version: 8
-      - run: npm install -g @moonrepo/cli
-      - run: moon run web:build
-      - uses: dtolnay/rust-action@stable
-      - run: moon run lcars:build-embedded
+      - uses: cachix/install-nix-action@v31
+      - run: nix profile install nixpkgs#devenv
+      - run: devenv tasks run lcars:build-embedded
 ```
 
 ### Release Workflow
@@ -1787,29 +1710,22 @@ pub trait MusicMetadataProvider: Send + Sync {
 git clone https://github.com/username/lcars.git
 cd lcars
 
-# Enter Nix shell (or install deps manually)
-nix develop
+# Enter devenv shell (or `direnv allow`)
+devenv shell
 
 # Copy example config
 cp config.example.toml config.toml
 # Edit config.toml with your TMDB API key
 
-# Start development servers
-moon run :dev
-
-# Or separately:
-moon run lcars:dev  # Backend on :8080
-moon run web:dev    # Frontend on :3000 (proxies API)
+# Start development servers (backend on :8080, frontend on :3000)
+devenv up
 ```
 
 ## Building for Production
 
 ```bash
-# Build frontend
-moon run web:build
-
-# Build backend with embedded frontend
-moon run lcars:build-embedded
+# Build backend with embedded frontend (builds web first)
+devenv tasks run lcars:build-embedded
 
 # Binary at: apps/lcars/target/release/lcars
 ```

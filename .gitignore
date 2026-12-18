@@ -14,13 +14,12 @@ build/
 .env*.local
 .turbo
 
-# Moon
-.moon/cache
-.moon/docker
+# Devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
 
-# Nix
-result
-result-*
+# direnv
 .direnv/
 
 # IDEs

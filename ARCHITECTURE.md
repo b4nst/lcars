@@ -4,9 +4,9 @@ This document describes the monorepo setup created for the LCARS project.
 
 ## Overview
 
-The LCARS project is set up as a monorepo using [Moon](https://moonrepo.dev/) for build orchestration, with:
+The LCARS project is set up as a monorepo using a Cargo workspace, with [devenv](https://devenv.sh/) for the development environment and task orchestration:
 - **LCARS App**: Rust service using Axum framework with HTMX frontend
-- **Development Environment**: Nix flake with devshell using t3rapkgs
+- **Development Environment**: devenv (`devenv.nix`)
 
 ## Directory Structure
 
@@ -15,40 +15,31 @@ lcars/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions CI pipeline
-├── .moon/
-│   ├── toolchain.yml           # Moon toolchain configuration
-│   └── workspace.yml           # Moon workspace configuration
 ├── apps/
 │   └── lcars/                  # Rust application (backend + HTMX frontend)
 │       ├── src/
 │       │   └── main.rs         # Axum server
 │       ├── templates/          # Askama HTML templates
 │       ├── static/             # Static assets (CSS, JS)
-│       ├── Cargo.toml          # Rust dependencies
-│       └── moon.yml            # Moon tasks
+│       └── Cargo.toml          # Rust dependencies
 ├── packages/                   # Shared packages
 │   └── soulseek-protocol/      # Soulseek protocol implementation
 ├── .envrc                      # direnv configuration
 ├── .gitattributes              # Git attributes
 ├── .gitignore                  # Git ignore patterns
 ├── CONTRIBUTING.md             # Contribution guidelines
-├── flake.nix                   # Nix flake for dev environment
+├── devenv.nix                  # devenv environment and tasks
+├── devenv.yaml                 # devenv inputs
 ├── LICENSE                     # MIT License
 └── README.md                   # Project README
 ```
 
 ## Key Features
 
-### 1. Moon Workspace Configuration
+### 1. Cargo Workspace
 
-**File**: `.moon/workspace.yml`
-- Configured to automatically discover projects in `apps/*` and `packages/*`
-- Git VCS integration with `main` as default branch
-
-**File**: `.moon/toolchain.yml`
-- Bun 1.0.0 for frontend development
-- Rust 1.75.0 for backend development
-- Uses official Moon plugins for both languages
+**File**: `Cargo.toml`
+- Workspace members: `apps/lcars` and `packages/soulseek-protocol`
 
 ### 2. LCARS Application (Rust + Axum + HTMX)
 
@@ -62,83 +53,74 @@ lcars/
 - Askama for HTML templates
 - HTMX for dynamic frontend
 
-**Moon Tasks** (`moon.yml`):
+**devenv Tasks** (`devenv.nix`, namespaced `lcars:*`):
 - `build`: Cargo release build
-- `dev`: Run with cargo run
 - `check`: Cargo check
 - `test`: Run tests
-- `fmt`: Format checking
+- `test-integration`: Run integration tests serially
+- `fmt` / `fmt-check`: Format / format checking
 - `clippy`: Linting
 
-### 3. Nix Development Environment
+The `lcars` process (`devenv up`) runs the app with `cargo run`.
 
-**File**: `flake.nix`
+### 3. devenv Development Environment
+
+**Files**: `devenv.nix`, `devenv.yaml`, `devenv.lock`
 
 **Provided Tools**:
-- Rust toolchain (rustc, cargo, rustfmt, clippy, rust-analyzer)
-- Bun
-- Moon (moonrepo)
+- Rust toolchain via `languages.rust` (rustc, cargo, rustfmt, clippy, rust-analyzer)
 - Git
 - pkg-config, openssl
 
 **Integration**:
-- Uses t3rapkgs overlay
-- Works with direnv via `.envrc`
-- Displays version info on shell entry
-- Provides `apps.default` that exposes a shell environment for running commands
+- Works with direnv via `.envrc` (`use devenv`)
+- Tasks for every workspace member, plus a `ci:all` aggregate task
 
 ### 4. CI/CD
 
 **GitHub Actions** (`.github/workflows/ci.yml`):
 
-Single CI job using Nix and Moon:
+Single CI job using Nix and devenv:
 1. Checkout code
-2. Install Nix
-3. Run `nix run .#default -- moon ci` to execute moon ci in the flake's environment
-   - Flake app provides shell with all required dependencies
-   - Executes all configured tasks (build, test, lint, etc.)
-   - Unified workflow managed by Moon
+2. Install Nix and devenv
+3. Run `devenv tasks run ci:all` (build, check, test, fmt-check, clippy for every crate, plus integration tests)
 
 ## Usage
 
 ### First Time Setup
 
 ```bash
-# Enter Nix shell
-nix develop
+# Enter devenv shell (or `direnv allow`)
+devenv shell
 ```
 
 ### Development
 
 ```bash
-moon run lcars:dev
+devenv up
 ```
 
 ### Building
 
 ```bash
-# Build everything
-moon run :build
-
-# Or individually
-moon run lcars:build
+devenv tasks run lcars:build
 ```
 
 ### Testing
 
 ```bash
-# Run all tests
-moon run :test
+# Everything CI runs
+devenv tasks run ci:all
 
 # lcars tests only
-moon run lcars:test
+devenv tasks run lcars:test
 ```
 
 ### Code Quality
 
 ```bash
-moon run lcars:fmt      # Format check
-moon run lcars:clippy   # Linting
+devenv tasks run lcars:fmt-check   # Format check
+devenv tasks run lcars:clippy      # Linting
 ```
 
 ## Next Steps
@@ -155,9 +137,7 @@ This boilerplate provides a solid foundation. Consider:
 
 ## Resources
 
-- [Moon Documentation](https://moonrepo.dev/docs)
+- [devenv Documentation](https://devenv.sh/)
 - [Axum Framework](https://docs.rs/axum)
 - [Next.js Documentation](https://nextjs.org/docs)
 - [Bun Documentation](https://bun.sh/docs)
-- [Nix Flakes](https://nixos.wiki/wiki/Flakes)
-- [t3rapkgs](https://github.com/t3ra-oss/t3rapkgs)
