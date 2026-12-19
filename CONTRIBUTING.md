@@ -6,7 +6,8 @@ Thank you for your interest in contributing to LCARS!
 
 ### Prerequisites
 
-- [Nix](https://nixos.org/download.html) with flakes enabled
+- [Nix](https://nixos.org/download.html)
+- [devenv](https://devenv.sh/getting-started/)
 - [direnv](https://direnv.net/) (optional but recommended)
 
 ### Getting Started
@@ -19,7 +20,7 @@ Thank you for your interest in contributing to LCARS!
 
 2. Enter the development environment:
    ```bash
-   nix develop
+   devenv shell
    ```
    
    Or with direnv:
@@ -30,7 +31,7 @@ Thank you for your interest in contributing to LCARS!
 
 ## Monorepo Structure
 
-This project uses [Moon](https://moonrepo.dev/) for monorepo management. Projects are organized as:
+This project uses a Cargo workspace, with the development environment and tasks managed by [devenv](https://devenv.sh/). Projects are organized as:
 
 - `apps/lcars` - Rust application (backend + HTMX frontend)
 - `packages/` - Shared packages
@@ -40,55 +41,47 @@ This project uses [Moon](https://moonrepo.dev/) for monorepo management. Project
 ### Running in Development Mode
 
 ```bash
-moon run lcars:dev
+devenv up
 ```
 
 ### Building
 
 ```bash
-# Build everything
-moon run :build
-
 # Build specific project
-moon run lcars:build
+devenv tasks run lcars:build
+devenv tasks run soulseek-protocol:build
 ```
 
 ### Testing
 
 ```bash
-# Run all tests
-moon run :test
-
 # lcars tests
-moon run lcars:test
+devenv tasks run lcars:test
+
+# lcars integration tests
+devenv tasks run lcars:test-integration
+
+# Everything CI runs (build, check, test, fmt-check, clippy)
+devenv tasks run ci:all
 ```
 
 ### Code Quality
 
 ```bash
 # Format code
-moon run lcars:fmt
+devenv tasks run lcars:fmt
 
 # Run clippy
-moon run lcars:clippy
+devenv tasks run lcars:clippy
 ```
 
-### Moon Commands
+### Tasks
 
-Moon provides powerful commands for working with the monorepo:
+Tasks are defined in `devenv.nix` and namespaced per project (`lcars:*`, `soulseek-protocol:*`):
 
 ```bash
-# List all projects
-moon project list
-
-# Run a task across all projects
-moon run :build
-
-# Check project configuration
-moon check --all
-
-# View task graph
-moon task graph backend:build
+# List all tasks and their dependencies
+devenv tasks list
 ```
 
 ## Submitting Changes

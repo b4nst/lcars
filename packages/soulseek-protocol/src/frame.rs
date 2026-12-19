@@ -22,6 +22,7 @@ pub(crate) trait ParseBytes<Output = Self> {
 
 /// A utility trait to write soulseek server messages, peer messages and distributed messages
 /// to a TCP stream buffer.
+#[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait ToBytes {
     /// Write the request to the underlying buffer via [`BufWriter`].
